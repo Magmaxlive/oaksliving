@@ -631,22 +631,92 @@ function initializeLazyVideos() {
     lazyVideos.forEach((v) => observer.observe(v));
 }
 
-// Insights section Vimeo — play/pause based on scroll position
+// Insights section video — Vimeo iframe, click-to-play with poster + mute toggle
 function initVimeoBackground() {
-    const iframe = document.querySelector(".insights-card-video .vimeo-cover iframe");
-    if (!iframe || !window.Vimeo) return;
+    const cover = document.querySelector(".insights-card-video .vimeo-cover");
+    const iframe = cover && cover.querySelector("#insights-vimeo");
+    if (!cover || !iframe || !iframe.dataset.src) return;
 
-    const player = new Vimeo.Player(iframe);
+    const playBtn = cover.querySelector(".vimeo-play-btn");
+    const muteBtn = cover.querySelector(".vimeo-mute-btn");
+    let player = null;
+    let muted = true;
 
-    new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-                player.play().catch(() => {});
-            } else {
-                player.pause().catch(() => {});
-            }
+    const startPlayback = () => {
+        if (player) {
+            player.play().catch(() => {});
+            return;
+        }
+        iframe.src = iframe.dataset.src;
+        if (!window.Vimeo || !window.Vimeo.Player) return;
+        player = new window.Vimeo.Player(iframe);
+        player.on("play", () => cover.classList.add("is-playing"));
+        player.on("pause", () => {});
+        player.setMuted(true).catch(() => {});
+        player.play().catch(() => {});
+    };
+
+    if (playBtn) playBtn.addEventListener("click", startPlayback);
+
+    if (muteBtn) {
+        muteBtn.addEventListener("click", () => {
+            if (!player) return;
+            muted = !muted;
+            player.setMuted(muted).catch(() => {});
+            if (!muted) player.setVolume(1).catch(() => {});
+            muteBtn.setAttribute("aria-pressed", String(muted));
+            muteBtn.setAttribute("aria-label", muted ? "Unmute video" : "Mute video");
         });
-    }, { threshold: 0.25 }).observe(iframe);
+    }
+}
+
+// Custom Vimeo player — background mode + play/mute/fullscreen overlay
+function initCustomVimeoPlayers() {
+    const roots = document.querySelectorAll(".custom-vimeo");
+    if (!roots.length || !window.Vimeo || !window.Vimeo.Player) return;
+
+    roots.forEach((root) => {
+        const iframe = root.querySelector(".custom-vimeo-frame");
+        const bigPlay = root.querySelector(".custom-vimeo-bigplay");
+        const playBtn = root.querySelector(".custom-vimeo-play");
+        const muteBtn = root.querySelector(".custom-vimeo-mute");
+        const fsBtn = root.querySelector(".custom-vimeo-fullscreen");
+        if (!iframe) return;
+
+        const player = new window.Vimeo.Player(iframe);
+        let paused = true;
+        let muted = true;
+
+        root.classList.add("is-muted", "is-paused");
+
+        player.on("play", () => { paused = false; root.classList.remove("is-paused"); });
+        player.on("pause", () => { paused = true; root.classList.add("is-paused"); });
+        player.on("ended", () => { paused = true; root.classList.add("is-paused"); });
+
+        const togglePlay = () => {
+            if (paused) player.play().catch(() => {});
+            else player.pause().catch(() => {});
+        };
+
+        if (bigPlay) bigPlay.addEventListener("click", togglePlay);
+        if (playBtn) playBtn.addEventListener("click", togglePlay);
+
+        if (muteBtn) {
+            muteBtn.addEventListener("click", () => {
+                muted = !muted;
+                player.setMuted(muted).catch(() => {});
+                if (!muted) player.setVolume(1).catch(() => {});
+                root.classList.toggle("is-muted", muted);
+                muteBtn.setAttribute("aria-label", muted ? "Unmute" : "Mute");
+            });
+        }
+
+        if (fsBtn) {
+            fsBtn.addEventListener("click", () => {
+                player.requestFullscreen().catch(() => {});
+            });
+        }
+    });
 }
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -661,6 +731,7 @@ window.addEventListener("load", () => {
     }
     initializeLazyVideos();
     initVimeoBackground();
+    initCustomVimeoPlayers();
 });
 
 // Ultra-clean hover effects
